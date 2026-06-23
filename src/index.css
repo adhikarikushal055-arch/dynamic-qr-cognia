@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: "DM Sans", sans-serif;
+    color: #3f3f3f;
+    background: #fff;
+  }
+}
+
+/* Aileron fallback — use system semibold until custom font is loaded */
+.font-aileron {
+  font-family: "Aileron", "DM Sans", sans-serif;
+  font-weight: 600;
+}
