@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import EBLHeader from "../components/EBLHeader";
 import EBLFooter from "../components/EBLFooter";
 

@@ -1,4 +1,3 @@
-import React from "react";
 
 const mountainImg = "https://www.figma.com/api/mcp/asset/6723d329-e0ab-4952-b624-a004d9ecb546";
 
