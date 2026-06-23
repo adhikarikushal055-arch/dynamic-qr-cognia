@@ -5,6 +5,8 @@ import Sidebar from "../components/Sidebar";
 import { getQRCode, deleteQRCode } from "../store/qrStore";
 import type { QRCode as QRCodeType } from "../store/qrStore";
 import { saveTemplate } from "../store/templateStore";
+import { getProject, getProjectAccess } from "../store/projectStore";
+import { getCurrentUser } from "../store/sessionStore";
 
 type Format = "png" | "pdf" | "svg" | "eps";
 
@@ -35,6 +37,11 @@ export default function QRViewPage() {
     if (!id) return;
     const found = getQRCode(id);
     if (!found) { navigate("/dashboard"); return; }
+    // A QR inside a project is only viewable by the owner or someone it's shared with.
+    if (found.projectId) {
+      const proj = getProject(found.projectId);
+      if (proj && !getProjectAccess(proj, getCurrentUser())) { navigate("/dashboard"); return; }
+    }
     setQr(found);
   }, [id, navigate]);
 
@@ -49,6 +56,11 @@ export default function QRViewPage() {
   }, [qr, highEcc]);
 
   if (!qr) return null;
+
+  // Unassigned QRs are workspace-level (owner). Project QRs follow the project's access level.
+  const project = qr.projectId ? getProject(qr.projectId) : null;
+  const access = project ? getProjectAccess(project, getCurrentUser()) : "owner";
+  const canEdit = access === "owner" || access === "edit";
 
   const data = qr.url || "https://qrgen.app";
 
@@ -155,14 +167,16 @@ export default function QRViewPage() {
                 }`}>
                   {qr.status === "active" ? "Active" : "Paused"}
                 </span>
-                <button
-                  onClick={() => setShowDelete(true)}
-                  className="text-[#ef4444] hover:opacity-70 transition-opacity"
-                >
-                  <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
-                    <path d="M2 4h12M5 4V3h6v1M6 7v5M10 7v5M3 4l1 9h8l1-9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
+                {canEdit && (
+                  <button
+                    onClick={() => setShowDelete(true)}
+                    className="text-[#ef4444] hover:opacity-70 transition-opacity"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
+                      <path d="M2 4h12M5 4V3h6v1M6 7v5M10 7v5M3 4l1 9h8l1-9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -181,16 +195,18 @@ export default function QRViewPage() {
                       </svg>
                       Saved
                     </span>
-                    <button
-                      onClick={handleSaveTemplate}
-                      className="flex items-center gap-2 px-3 py-1.5 border border-[#e7ecf4] rounded-lg text-[14px] text-[#2f2f2f] bg-white hover:bg-[#f5f9ff] transition-colors"
-                    >
-                      <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
-                        <path d="M4 2.5h8a.5.5 0 01.5.5v10l-4.5-2.5L3.5 13V3a.5.5 0 01.5-.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                        <path d="M8 5v3M6.5 6.5h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                      </svg>
-                      {templateSaved ? "Template saved" : "Save as design template"}
-                    </button>
+                    {canEdit && (
+                      <button
+                        onClick={handleSaveTemplate}
+                        className="flex items-center gap-2 px-3 py-1.5 border border-[#e7ecf4] rounded-lg text-[14px] text-[#2f2f2f] bg-white hover:bg-[#f5f9ff] transition-colors"
+                      >
+                        <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
+                          <path d="M4 2.5h8a.5.5 0 01.5.5v10l-4.5-2.5L3.5 13V3a.5.5 0 01.5-.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                          <path d="M8 5v3M6.5 6.5h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                        </svg>
+                        {templateSaved ? "Template saved" : "Save as design template"}
+                      </button>
+                    )}
                   </div>
 
                   {/* QR preview with SCAN ME frame */}
@@ -290,15 +306,17 @@ export default function QRViewPage() {
                         </svg>
                         {copied ? "Copied" : "Copy"}
                       </button>
-                      <button
-                        onClick={() => navigate("/create/type")}
-                        className="flex items-center gap-1.5 px-3 py-2.5 border border-[#e7ecf4] rounded-lg text-[14px] text-[#4f6bed] hover:bg-[#f0f3ff] transition-colors shrink-0"
-                      >
-                        <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
-                          <path d="M11 2l3 3-9 9H2v-3l9-9z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                        </svg>
-                        Edit
-                      </button>
+                      {canEdit && (
+                        <button
+                          onClick={() => navigate("/create/type")}
+                          className="flex items-center gap-1.5 px-3 py-2.5 border border-[#e7ecf4] rounded-lg text-[14px] text-[#4f6bed] hover:bg-[#f0f3ff] transition-colors shrink-0"
+                        >
+                          <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
+                            <path d="M11 2l3 3-9 9H2v-3l9-9z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                          </svg>
+                          Edit
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -334,15 +352,17 @@ export default function QRViewPage() {
 
                 {/* Bottom actions */}
                 <div className="flex flex-col gap-2">
-                  <button
-                    onClick={() => navigate("/create/type")}
-                    className="w-full flex items-center justify-center gap-2 bg-[#f8faff] hover:bg-[#eef4ff] text-[#2f2f2f] text-[14px] py-2.5 rounded-lg transition-colors"
-                  >
-                    <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
-                      <path d="M11 2l3 3-9 9H2v-3l9-9z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                    </svg>
-                    Edit QR
-                  </button>
+                  {canEdit && (
+                    <button
+                      onClick={() => navigate("/create/type")}
+                      className="w-full flex items-center justify-center gap-2 bg-[#f8faff] hover:bg-[#eef4ff] text-[#2f2f2f] text-[14px] py-2.5 rounded-lg transition-colors"
+                    >
+                      <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
+                        <path d="M11 2l3 3-9 9H2v-3l9-9z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                      </svg>
+                      Edit QR
+                    </button>
+                  )}
                   <button
                     onClick={() => navigate("/dashboard")}
                     className="w-full flex items-center justify-center px-4 py-2.5 rounded-lg text-[14px] text-[#2f2f2f] hover:bg-[#f5f9ff] transition-colors"

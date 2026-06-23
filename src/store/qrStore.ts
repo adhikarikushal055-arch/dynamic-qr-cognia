@@ -45,6 +45,20 @@ export function getQRCode(id: string): QRCode | null {
   return getQRCodes().find((q) => q.id === id) ?? null;
 }
 
+/** Create a copy of an existing QR code (new id, "copy" suffix, same project). */
+export function duplicateQRCode(id: string): QRCode | null {
+  const original = getQRCode(id);
+  if (!original) return null;
+  return saveQRCode({
+    name: `${original.name} copy`,
+    type: original.type,
+    url: original.url,
+    design: original.design,
+    status: original.status,
+    projectId: original.projectId,
+  });
+}
+
 export function deleteQRCode(id: string) {
   const codes = getQRCodes().filter((q) => q.id !== id);
   localStorage.setItem(KEY, JSON.stringify(codes));

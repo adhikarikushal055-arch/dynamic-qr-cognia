@@ -1,9 +1,43 @@
+import { useState, useEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
-import { getProjects } from "../store/projectStore";
+import { getCurrentUser, setCurrentUser, toSessionUser, type SessionUser } from "../store/sessionStore";
+import { getMembers } from "../store/teamStore";
+import { getProjects, getSharedProjects } from "../store/projectStore";
+
+const GUEST_COLORS = ["#7c3aed", "#db2777", "#ea580c", "#0d9488", "#2563eb", "#65a30d"];
+
+/**
+ * Everyone who could be "logged in" in this demo: the owner, accepted team
+ * members, plus any email a project has been shared with (so you can switch
+ * into a recipient's view to test project sharing).
+ */
+function getSwitchableUsers(): SessionUser[] {
+  const members = getMembers().map(toSessionUser);
+  const known = new Set(members.map((m) => m.email.toLowerCase()));
+  const guests: SessionUser[] = [];
+  for (const p of getProjects()) {
+    for (const s of p.sharedWith) {
+      const e = s.email.toLowerCase();
+      if (known.has(e)) continue;
+      known.add(e);
+      guests.push({
+        id: `guest:${e}`,
+        name: s.email.split("@")[0],
+        email: s.email,
+        avatarColor: GUEST_COLORS[guests.length % GUEST_COLORS.length],
+      });
+    }
+  }
+  return [...members, ...guests];
+}
+
+function initials(name: string) {
+  return name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+}
 
 const navItems = [
   {
-    label: "QR Codes",
+    label: "Workspace",
     to: "/dashboard",
     icon: (
       <svg viewBox="0 0 18 18" fill="none" className="w-[18px] h-[18px] shrink-0">
@@ -14,15 +48,6 @@ const navItems = [
         <rect x="15" y="11" width="2" height="2" rx="0.5" fill="currentColor" />
         <rect x="11" y="15" width="2" height="2" rx="0.5" fill="currentColor" />
         <rect x="14" y="14" width="3" height="3" rx="0.5" fill="currentColor" />
-      </svg>
-    ),
-  },
-  {
-    label: "Projects",
-    to: "/projects",
-    icon: (
-      <svg viewBox="0 0 18 18" fill="none" className="w-[18px] h-[18px] shrink-0">
-        <path d="M2 5.5C2 4.67 2.67 4 3.5 4H7l1.5 1.5H14.5C15.33 5.5 16 6.17 16 7v7c0 .83-.67 1.5-1.5 1.5h-11C2.67 15.5 2 14.83 2 14V5.5z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
     ),
   },
@@ -108,8 +133,44 @@ const bottomItems = [
   },
 ];
 
+const sharedNavItem = {
+  label: "Shared with me",
+  to: "/shared",
+  icon: (
+    <svg viewBox="0 0 18 18" fill="none" className="w-[18px] h-[18px] shrink-0">
+      <circle cx="6" cy="7" r="2.4" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="13.5" cy="4.5" r="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="13.5" cy="13.5" r="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8 6l3.5-1.2M8 8.2l3.7 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  ),
+};
+
 export default function Sidebar() {
-  const projectCount = getProjects().length;
+  const current = getCurrentUser();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement>(null);
+  const users = getSwitchableUsers();
+
+  // Show "Shared with me" right below Workspace, only when something is shared.
+  const hasShared = getSharedProjects(current.email).length > 0;
+  const items = hasShared ? [navItems[0], sharedNavItem, ...navItems.slice(1)] : navItems;
+
+  useEffect(() => {
+    if (!switcherOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) setSwitcherOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [switcherOpen]);
+
+  const switchTo = (u: SessionUser) => {
+    setCurrentUser(u);
+    // Reload so every page re-reads identity-scoped data with the new user.
+    window.location.reload();
+  };
+
   return (
     <aside className="fixed left-0 top-0 h-screen w-[235px] bg-white border-r border-[#edf1f9] flex flex-col z-10">
       {/* Logo */}
@@ -131,10 +192,7 @@ export default function Sidebar() {
       {/* Nav */}
       <div className="flex flex-col flex-1 justify-between p-3 overflow-hidden">
         <nav className="flex flex-col gap-[5px]">
-          {navItems.map((item) => {
-            const badge =
-              item.to === "/projects" && projectCount > 0 ? String(projectCount) : undefined;
-            return (
+          {items.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -153,16 +211,10 @@ export default function Sidebar() {
                     {item.icon}
                   </span>
                   <span className="flex-1 min-w-0">{item.label}</span>
-                  {badge && (
-                    <span className="bg-[#dce2ed] text-[#3f3f3f] text-[10px] px-2 py-0.5 rounded-full">
-                      {badge}
-                    </span>
-                  )}
                 </>
               )}
             </NavLink>
-            );
-          })}
+          ))}
 
           <div className="my-1 border-t border-[#edf1f9]" />
 
@@ -178,22 +230,65 @@ export default function Sidebar() {
           ))}
         </nav>
 
-        {/* User */}
-        <div>
+        {/* User switcher */}
+        <div className="relative" ref={switcherRef}>
           <div className="border-t border-[#edf1f9] mb-4" />
-          <div className="flex items-center gap-2 px-2 py-2 rounded-lg">
-            <div className="w-8 h-8 rounded-lg bg-[#f2f6ff] flex items-center justify-center text-[13px] font-semibold text-[#009de2]">
-              K
+          <button
+            onClick={() => setSwitcherOpen((o) => !o)}
+            className="w-full flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-[#f5f9ff] transition-colors"
+          >
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[13px] font-semibold text-white shrink-0"
+              style={{ backgroundColor: current.avatarColor }}
+            >
+              {initials(current.name)}
             </div>
-            <div className="flex flex-col gap-0.5 min-w-0">
+            <div className="flex flex-col gap-0.5 min-w-0 flex-1 text-left">
               <span className="text-[14px] font-medium text-[#3f3f3f] leading-none truncate">
-                Kushal Adhikari
+                {current.name}
               </span>
               <span className="text-[12px] text-[#45546c] leading-none truncate">
-                adhikarikushal055@gmail.com
+                {current.email}
               </span>
             </div>
-          </div>
+            <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4 text-[#94a3b8] shrink-0">
+              <path d="M4 10l4-4 4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+
+          {switcherOpen && (
+            <div className="absolute bottom-full left-0 right-0 mb-1 bg-white rounded-xl border border-[#edf1f9] shadow-lg py-1.5 max-h-[260px] overflow-y-auto z-20">
+              <p className="px-3 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
+                Switch account
+              </p>
+              {users.map((u) => {
+                const active = u.email.toLowerCase() === current.email.toLowerCase();
+                return (
+                  <button
+                    key={u.id}
+                    onClick={() => switchTo(u)}
+                    className="w-full flex items-center gap-2 px-3 py-2 hover:bg-[#f5f9ff] transition-colors text-left"
+                  >
+                    <div
+                      className="w-7 h-7 rounded-lg flex items-center justify-center text-[12px] font-semibold text-white shrink-0"
+                      style={{ backgroundColor: u.avatarColor }}
+                    >
+                      {initials(u.name)}
+                    </div>
+                    <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                      <span className="text-[13px] font-medium text-[#1e1e1e] leading-none truncate">{u.name}</span>
+                      <span className="text-[11px] text-[#45546c] leading-none truncate">{u.email}</span>
+                    </div>
+                    {active && (
+                      <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4 text-[#009de2] shrink-0">
+                        <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </aside>
